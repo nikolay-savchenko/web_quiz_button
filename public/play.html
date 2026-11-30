@@ -14,7 +14,19 @@
 
   #picker { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 24px; gap: 14px; }
   #picker h1 { font-size: 26px; margin: 0 0 10px; text-align: center; }
-  .team-btn { border: 0; border-radius: 16px; padding: 22px; font-size: 22px; font-weight: 700; color: #fff; }
+  .team-btn { border: 0; border-radius: 16px; padding: 20px; font-size: 22px; font-weight: 700; color: #fff; }
+  .team-btn .em { font-size: 30px; margin-right: 10px; vertical-align: -4px; }
+  #teamEmoji { font-size: 24px; line-height: 1; padding: 2px 6px; border-radius: 10px; background: #222; border: 0; }
+  #emojiSheet { position: fixed; inset: 0; z-index: 20; background: #000c; display: flex; flex-direction: column; justify-content: flex-end; }
+  #emojiSheet .panel { background: #1c1c1e; border-radius: 22px 22px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); max-height: 80vh; overflow-y: auto; }
+  #emojiSheet h2 { margin: 0 0 4px; font-size: 20px; text-align: center; }
+  #emojiSheet p { margin: 0 0 14px; font-size: 13px; color: #999; text-align: center; }
+  #emojiGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  #emojiGrid button { font-size: 32px; padding: 8px 0; border: 0; border-radius: 12px; background: #2c2c2e; }
+  #emojiGrid button.mine { background: #3a7; }
+  #emojiGrid button.taken { opacity: .25; }
+  #emojiClose { margin-top: 14px; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 17px; background: #333; color: #fff; }
+  .bigEmoji { font-size: 90px; line-height: 1; display: block; margin-bottom: 10px; }
 
   #game { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   #bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); font-size: 15px; background: #000; }
@@ -75,9 +87,19 @@
     <div id="teamList" style="display:flex;flex-direction:column;gap:14px"></div>
   </div>
 
+  <div id="emojiSheet" class="hidden">
+    <div class="panel">
+      <h2>Значок команды</h2>
+      <p>Поменяется у всей команды и на экране ведущего</p>
+      <div id="emojiGrid"></div>
+      <button id="emojiClose">Готово</button>
+    </div>
+  </div>
+
   <div id="game" class="hidden">
     <div id="bar">
       <span id="net"></span>
+      <button id="teamEmoji" title="Сменить значок команды"></button>
       <span class="name" id="teamName"></span>
       <span class="score" id="teamScore"></span>
       <span id="ping"></span>
@@ -109,6 +131,7 @@
       } else if (m.type === 'event') {
         if (m.name === 'winner' && m.teamId === myTeam) vibrate([80, 60, 200]);
         if (m.name === 'falseStart' && m.teamId === myTeam) vibrate([300]);
+        if (m.name === 'emojiTaken') vibrate([60, 40, 60]);
       }
     },
     onStatus: () => renderNet(),
@@ -130,6 +153,7 @@
   $('change').onclick = (e) => { e.preventDefault(); myTeam = null; localStorage.removeItem('quiz.team'); conn.send({ type: 'join', teamId: null }); render(); };
 
   const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const label = (t) => (t.emoji ? t.emoji + ' ' : '') + esc(t.name);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
   const WORD = { up: 'ВВЕРХ', down: 'ВНИЗ', left: 'ВЛЕВО', right: 'ВПРАВО' };
@@ -145,13 +169,13 @@
     const g = state.gimmick;
 
     if (state.excluded.includes(myTeam)) {
-      if (state.phase === 'answering' && state.winner) return { cls: 'lose', text: 'Отвечает<br>' + esc(team(state.winner).name), sub: 'вы уже отвечали' };
+      if (state.phase === 'answering' && state.winner) return { cls: 'lose', text: 'Отвечает<br>' + label(team(state.winner)), sub: 'вы уже отвечали' };
       return { cls: 'lose', text: 'Вы уже отвечали', sub: 'ждём следующий вопрос' };
     }
     if (pen && pen > t) return { cls: 'penalty', text: 'Фальстарт', sub: 'блок ещё ' + Math.ceil((pen - t) / 1000) + ' с', mode: 'locked' };
     if (state.phase === 'answering') {
-      if (state.winner === myTeam) return { cls: 'win', text: 'ВЫ<br>ОТВЕЧАЕТЕ!', bg: team(myTeam).color };
-      return { cls: 'lose', text: 'Отвечает<br>' + esc(team(state.winner).name) };
+      if (state.winner === myTeam) return { cls: 'win', text: `<span class="bigEmoji">${team(myTeam).emoji || ''}</span>ВЫ<br>ОТВЕЧАЕТЕ!`, bg: team(myTeam).color };
+      return { cls: 'lose', text: 'Отвечает<br>' + label(team(state.winner)) };
     }
     // judging для не нажавших выглядит как armed: их нажатие ещё может оказаться первым
     if (state.phase === 'armed' || state.phase === 'judging') {
@@ -256,6 +280,28 @@
   buzz.addEventListener('pointercancel', endTrack);
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // ---------- значок команды ----------
+  function openEmoji() { if (!state || !myTeam) return; $('emojiSheet').classList.remove('hidden'); renderEmoji(); }
+  function closeEmoji() { $('emojiSheet').classList.add('hidden'); }
+  function renderEmoji() {
+    if (!state || $('emojiSheet').classList.contains('hidden')) return;
+    const me = state.teams.find((t) => t.id === myTeam);
+    if (!me) return closeEmoji();
+    const taken = new Set(state.teams.filter((t) => t.id !== myTeam).map((t) => t.emoji));
+    const html = state.emojiChoices.map((e) =>
+      `<button data-e="${e}" class="${e === me.emoji ? 'mine' : taken.has(e) ? 'taken' : ''}" ${taken.has(e) ? 'disabled' : ''}>${e}</button>`).join('');
+    if ($('emojiGrid').dataset.h !== html) { $('emojiGrid').dataset.h = html; $('emojiGrid').innerHTML = html; } // сравниваем с прошлым html, а не с innerHTML (браузер его нормализует)
+  }
+  $('teamEmoji').onclick = openEmoji;
+  $('emojiClose').onclick = closeEmoji;
+  $('emojiSheet').addEventListener('click', (e) => { if (e.target.id === 'emojiSheet') closeEmoji(); });
+  $('emojiGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-e]');
+    if (!b || b.disabled) return;
+    conn.send({ type: 'setEmoji', emoji: b.dataset.e });
+    vibrate(20);
+  });
+
   // ---------- капчи ----------
   let cap = { key: null, lockUntil: 0 };
   const CAP_LOCK_MS = 1500; // штраф за неверный ответ в капче
@@ -325,15 +371,20 @@
     $('picker').classList.toggle('hidden', !!myTeam);
     $('game').classList.toggle('hidden', !myTeam);
     if (!myTeam) {
-      const html = state.teams.map((t) => `<button class="team-btn" style="background:${t.color}" data-id="${t.id}">${esc(t.name)}</button>`).join('');
-      if ($('teamList').innerHTML !== html) {
+      closeEmoji();
+      const html = state.teams.map((t) => `<button class="team-btn" style="background:${t.color}" data-id="${t.id}"><span class="em">${t.emoji || ''}</span>${esc(t.name)}</button>`).join('');
+      if ($('teamList').dataset.h !== html) {
+        $('teamList').dataset.h = html;
         $('teamList').innerHTML = html;
         $('teamList').querySelectorAll('button').forEach((b) => (b.onclick = () => pickTeam(b.dataset.id)));
       }
       return;
     }
     const me = state.teams.find((t) => t.id === myTeam);
+    if (state.phase !== 'idle' && !$('emojiSheet').classList.contains('hidden')) closeEmoji(); // раунд пошёл — не мешаем жать
+    renderEmoji();
     $('teamName').textContent = me.name;
+    if ($('teamEmoji').textContent !== (me.emoji || '⭐')) $('teamEmoji').textContent = me.emoji || '⭐';
     $('teamName').style.color = me.color;
     $('teamScore').textContent = me.score;
 

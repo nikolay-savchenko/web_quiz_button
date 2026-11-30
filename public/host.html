@@ -2,67 +2,105 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0f13">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Квиз — ведущий</title>
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0e0f13; color: #eee; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: #0e0f13; color: #eee; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
   .hidden { display: none !important; }
-  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: #2a2d36; color: #eee; }
-  button:hover { filter: brightness(1.2); }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: #2a2d36; color: #eee; touch-action: manipulation; }
+  button:active { filter: brightness(1.3); }
+  button:disabled { opacity: .35; }
   kbd { font-size: 11px; opacity: .6; border: 1px solid #fff5; border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  @media (hover: none) { kbd { display: none; } }
 
-  #auth { height: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  #auth { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 20px; }
   #auth input { font-size: 18px; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #1b1d24; color: #eee; }
 
+  /* ---------- компьютер: сцена слева, панель справа ---------- */
   #app { display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
-  #stage { display: flex; flex-direction: column; padding: 28px; gap: 20px; min-width: 0; }
-  #status { font-size: 20px; color: #999; display: flex; gap: 14px; align-items: center; }
+  #stage { display: flex; flex-direction: column; padding: 24px; gap: 16px; min-width: 0; }
+  #status { font-size: 18px; color: #999; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   #status .q { color: #666; }
+  #status .grow { flex: 1; }
+  #sound { padding: 6px 12px; font-size: 14px; }
+  #gTag { background: #8e44ad; color: #fff; padding: 4px 10px; border-radius: 8px; font-size: 16px; cursor: pointer; }
+  #gSecret { font-size: 14px; color: #d7b4f0; }
   #big { flex: 1; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-         background: #1b1d24; font-size: clamp(40px, 8vw, 120px); font-weight: 800; transition: background .15s; padding: 20px; overflow: hidden; }
-  #big small { font-size: clamp(16px, 2vw, 28px); font-weight: 500; opacity: .8; margin-top: 10px; }
+         background: #1b1d24; font-size: clamp(36px, 7vw, 110px); font-weight: 800; transition: background .15s; padding: 20px; overflow: hidden; min-height: 120px; }
+  #big .em { font-size: 1.1em; line-height: 1; }
+  #big small { font-size: clamp(15px, 2vw, 26px); font-weight: 500; opacity: .8; margin-top: 10px; }
   #big.armed { background: #133d24; color: #2ecc71; }
   #big.judging { background: #3d3613; color: #f1c40f; }
-  #order { display: flex; gap: 12px; flex-wrap: wrap; min-height: 54px; }
-  .chip { padding: 12px 18px; border-radius: 12px; font-size: 20px; font-weight: 700; background: #1b1d24; border-left: 8px solid; }
-  .chip span { font-weight: 400; opacity: .7; font-size: 16px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  #order { display: flex; gap: 10px; flex-wrap: wrap; min-height: 48px; }
+  .chip { padding: 10px 16px; border-radius: 12px; font-size: 19px; font-weight: 700; background: #1b1d24; border-left: 8px solid; }
+  .chip span { font-weight: 400; opacity: .7; font-size: 15px; margin-left: 8px; font-variant-numeric: tabular-nums; }
   .chip.late { opacity: .5; }
-  #controls { display: flex; gap: 10px; flex-wrap: wrap; }
-  #controls button { font-size: 18px; padding: 14px 20px; }
+  #controls { display: grid; grid-template-columns: repeat(4, auto); gap: 10px; justify-content: start; }
+  #controls button { font-size: 18px; padding: 14px 20px; font-weight: 600; }
   #btnArm { background: #27ae60; } #btnCorrect { background: #2471a3; } #btnWrong { background: #a93226; }
+  #fun { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #fun select { width: auto; min-width: 230px; }
+  #btnOne.on { background: #8e44ad; }
+  .hint { font-size: 13px; color: #f1c40f; }
 
-  #side { background: #15171d; padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
-  h3 { margin: 0; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: #777; }
+  #side { background: #15171d; padding: 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #777; }
   .team { display: grid; grid-template-columns: 8px 1fr auto; gap: 10px; align-items: center; background: #1b1d24; border-radius: 12px; padding: 12px; }
   .team .sw { width: 8px; height: 42px; border-radius: 4px; }
   .team .nm { font-weight: 700; font-size: 18px; }
   .team .meta { font-size: 12px; color: #888; }
   .team .sc { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
   .team .adj { grid-column: 2 / 4; display: flex; gap: 6px; }
-  .team .adj button { padding: 4px 10px; font-size: 13px; }
+  .team .adj button { padding: 6px 0; font-size: 14px; flex: 1; }
   .team.excluded { opacity: .45; }
   .pen { color: #e74c3c; font-weight: 700; }
   #qrBox { text-align: center; }
-  #qrBox img { width: 100%; max-width: 260px; background: #fff; border-radius: 12px; padding: 8px; }
+  #qrBox img { width: 100%; max-width: 240px; background: #fff; border-radius: 12px; padding: 8px; cursor: pointer; }
   #qrBox .url { font-size: 13px; color: #8ab4f8; word-break: break-all; }
-  #qrFull { position: fixed; inset: 0; background: #000e; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; z-index: 10; font-size: 32px; }
-  #qrFull img { width: min(70vh, 80vw); background: #fff; border-radius: 20px; padding: 16px; }
+  #qrFull { position: fixed; inset: 0; background: #000e; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; z-index: 10; font-size: 28px; text-align: center; padding: 20px; }
+  #qrFull img { width: min(70vh, 85vw); background: #fff; border-radius: 20px; padding: 16px; }
   label { font-size: 13px; color: #999; display: block; margin-bottom: 4px; }
-  textarea, input, select { width: 100%; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #333; background: #0e0f13; color: #eee; }
+  input, select { width: 100%; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #333; background: #0e0f13; color: #eee; }
   .row { display: flex; gap: 10px; } .row > * { flex: 1; }
-  details summary { cursor: pointer; color: #999; }
-  #sound { position: fixed; top: 12px; right: 400px; }
-  #fun { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  #fun select { width: auto; margin-left: 8px; }
-  label.inline { display: inline-flex; align-items: center; font-size: 15px; margin: 0; }
-  #btnOne.on { background: #8e44ad; }
-  .hint { font-size: 13px; color: #f1c40f; }
-  #gTag { background: #8e44ad; color: #fff; padding: 4px 10px; border-radius: 8px; font-size: 16px; }
-  .chances { display: flex; flex-direction: column; gap: 6px; }
-  .chances .ch { display: grid; grid-template-columns: 1fr 70px 16px; gap: 6px; align-items: center; font-size: 14px; color: #ddd; }
-  .chances input { padding: 4px 6px; text-align: right; }
-  .total { font-size: 13px; color: #888; margin-top: 6px; }
+  details summary { cursor: pointer; color: #bbb; padding: 6px 0; }
+  .settings { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+  .tedit { display: grid; grid-template-columns: 44px 1fr 40px; gap: 6px; align-items: center; }
+  .tedit .emb { font-size: 22px; padding: 4px 0; }
+  .tedit .del { padding: 8px 0; background: #3a1f1f; }
+
+  /* выбор значка команды */
+  #emojiSheet { position: fixed; inset: 0; z-index: 20; background: #000c; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #emojiSheet .panel { background: #1c1c1e; border-radius: 20px; padding: 18px; width: min(460px, 100%); max-height: 90vh; overflow-y: auto; }
+  #emojiSheet h2 { margin: 0 0 12px; font-size: 18px; text-align: center; }
+  #emojiGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  #emojiGrid button { font-size: 28px; padding: 8px 0; background: #2c2c2e; }
+  #emojiGrid button.mine { background: #3a7; }
+  #emojiGrid button.taken { opacity: .25; }
+
+  /* ---------- телефон: всё в одну колонку, крупные кнопки ---------- */
+  @media (max-width: 820px) {
+    #app { display: block; height: auto; }
+    kbd { display: none; }
+    #controls button { white-space: nowrap; }
+    #stage { padding: 12px; padding-top: max(12px, env(safe-area-inset-top)); gap: 12px; }
+    #status { font-size: 15px; gap: 8px; }
+    #big { flex: none; height: 26vh; min-height: 140px; border-radius: 20px; font-size: 40px; }
+    #big small { font-size: 16px; }
+    .chip { font-size: 16px; padding: 8px 12px; }
+    #order { min-height: 0; }
+    #controls { grid-template-columns: 1fr 1fr; }
+    #controls button { font-size: 19px; padding: 18px 10px; }
+    #btnArm { grid-column: 1 / 3; padding: 24px 10px !important; font-size: 22px !important; }
+    #btnReset { grid-column: 1 / 3; }
+    #fun { display: grid; grid-template-columns: 1fr; }
+    #fun select { width: 100%; min-width: 0; padding: 12px; }
+    #btnOne { padding: 14px; }
+    #side { padding: 12px; padding-bottom: max(24px, env(safe-area-inset-bottom)); background: transparent; }
+    #qrBox img { max-width: 200px; }
+  }
 </style>
 </head>
 <body>
@@ -73,7 +111,11 @@
 
 <div id="app" class="hidden">
   <div id="stage">
-    <div id="status"><span id="phaseTxt"></span><span class="q" id="qTxt"></span><span id="gTag" class="hidden"></span></div>
+    <div id="status">
+      <span id="phaseTxt"></span><span class="q" id="qTxt"></span><span class="grow"></span>
+      <button id="sound">🔇 Звук</button>
+    </div>
+    <div class="hidden" id="gBox"><span id="gTag" title="Нажми, чтобы показать ответ"></span> <span id="gSecret" class="hidden"></span></div>
     <div id="big">—</div>
     <div id="order"></div>
     <div id="controls">
@@ -83,12 +125,10 @@
       <button id="btnReset">Новый вопрос / сброс<kbd>Esc</kbd></button>
     </div>
     <div id="fun">
-      <button id="btnOne">🎯 Кнопка у одного<kbd>O</kbd></button>
-      <button id="btnOneOff" class="hidden">выкл</button>
-      <label class="inline">Прикол на следующее открытие:
-        <select id="nextG"></select>
-      </label>
+      <select id="nextG" aria-label="Прикол на следующее открытие кнопок"></select>
       <span id="nextHint" class="hint"></span>
+      <button id="btnOne">🎯 Кнопка у одного<kbd>O</kbd></button>
+      <button id="btnOneOff" class="hidden">🎯 выключить «у одного»</button>
     </div>
   </div>
 
@@ -102,44 +142,61 @@
     </div>
 
     <details>
-      <summary>Настройки</summary>
-      <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-        <div><label>Команды (по одной на строку)</label><textarea id="cfgTeams" rows="4"></textarea></div>
+      <summary>⚙️ Настройки</summary>
+      <div class="settings">
+        <div>
+          <label>Команды</label>
+          <div id="teamEdit" style="display:flex;flex-direction:column;gap:6px"></div>
+          <button id="addTeam" style="margin-top:8px;width:100%">＋ Добавить команду</button>
+        </div>
         <div class="row">
-          <div><label>Цена вопроса</label><input id="cfgCost" type="number" step="10"></div>
+          <div><label>Цена вопроса</label><input id="cfgCost" type="number" step="10" inputmode="numeric"></div>
           <div><label>Штраф за фальстарт</label>
             <select id="cfgPen"><option value="0">выкл</option><option value="1000">1 с</option><option value="2000">2 с</option><option value="3000">3 с</option><option value="5000">5 с</option></select>
           </div>
         </div>
-        <div><label>Вероятность каждого прикола на одно открытие кнопок</label>
-          <div id="cfgGimmicks" class="chances"></div>
-          <div id="cfgTotal" class="total"></div>
-        </div>
-        <button id="cfgSave">Сохранить</button>
+        <button id="cfgSave">Сохранить цену и штраф</button>
         <button id="resetScores" style="background:#4a1f1f">Обнулить счёт</button>
       </div>
     </details>
   </div>
 </div>
-<button id="sound">🔇 Включить звук</button>
+
 <div id="qrFull" class="hidden"><img src="/qr.svg" alt="QR"><div>Сканируйте, чтобы подключиться</div></div>
+<div id="emojiSheet" class="hidden">
+  <div class="panel">
+    <h2 id="emojiTitle">Значок команды</h2>
+    <div id="emojiGrid"></div>
+    <button id="emojiClose" style="width:100%;margin-top:12px">Закрыть</button>
+  </div>
+</div>
 
 <script>window.BUILD = "__BUILD__";</script>
 <script src="/sync.js?v=__BUILD__"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const label = (t) => (t.emoji ? t.emoji + ' ' : '') + esc(t.name);
   const params = new URLSearchParams(location.search);
   let key = params.get('key') || localStorage.getItem('quiz.hostKey') || '';
   let state = null;
   let cfgFilled = false;
+  let emojiFor = null; // id команды, которой выбираем значок
+
+  // экран телефона ведущего не должен гаснуть
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => (wakeLock = null)); } } catch (e) {}
+  }
+  document.addEventListener('pointerdown', keepAwake);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 
   // ---------- звук (WebAudio, без файлов) ----------
   let ac = null;
   $('sound').onclick = () => {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     ac.resume();
-    $('sound').textContent = '🔊 Звук включён';
+    $('sound').textContent = '🔊 Звук';
     beep(880, 0.08);
   };
   function beep(freq, dur, type = 'sine', vol = 0.25, delay = 0) {
@@ -155,6 +212,7 @@
     winner: () => { beep(523, 0.15, 'square', 0.15); beep(784, 0.35, 'square', 0.15, 0.13); },
     falseStart: () => beep(140, 0.5, 'sawtooth', 0.2),
   };
+  const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
 
   // ---------- соединение ----------
   const conn = QuizSync.createConnection({
@@ -167,9 +225,11 @@
         const prev = state;
         state = m;
         if (prev && prev.phase !== 'armed' && m.phase === 'armed') setTimeout(sounds.armed, Math.max(0, m.armAt - conn.serverNow()));
+        if (prev && prev.gimmick !== m.gimmick && JSON.stringify(prev.gimmick) !== JSON.stringify(m.gimmick)) $('gSecret').classList.add('hidden');
         render();
       } else if (m.type === 'event') {
         sounds[m.name] && sounds[m.name]();
+        if (m.name === 'winner') vibrate([60, 40, 120]);
       }
     },
   });
@@ -182,36 +242,78 @@
   $('btnWrong').onclick = () => send('wrong');
   $('btnReset').onclick = () => send('reset');
   $('resetScores').onclick = () => { if (confirm('Обнулить счёт всех команд?')) send('resetScores'); };
-  $('cfgSave').onclick = () => {
-    send('config', {
-      teams: $('cfgTeams').value.split('\n'), cost: $('cfgCost').value, penaltyMs: $('cfgPen').value,
-      gimmickChances: Object.fromEntries([...document.querySelectorAll('#cfgGimmicks input')].map((i) => [i.dataset.g, (+i.value || 0) / 100])),
-    });
-    cfgFilled = false;
-  };
+  $('cfgSave').onclick = () => { send('config', { cost: $('cfgCost').value, penaltyMs: $('cfgPen').value }); cfgFilled = false; };
+  $('addTeam').onclick = () => send('addTeam');
   $('btnOne').onclick = () => send('oneHolder');
   $('btnOneOff').onclick = () => send('oneOff');
   $('nextG').onchange = () => { send('nextGimmick', { value: $('nextG').value }); $('nextG').blur(); };
-  const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
-  const gimmickLabel = (g, names) => names[g.type] + (g.type === 'swipe' ? ' ' + ARROW[g.dirs[0]] : '');
-  // ответ — только во всплывающей подсказке (экран ведущего может быть на проекторе)
-  const gimmickSecret = (g) => g.type === 'swipe2' ? 'Направления: ' + g.dirs.map((d) => ARROW[d]).join(' потом ') : g.type === 'sad' ? `Ответ: ${g.emojis[g.answer]}` : g.n ? `Лишний ${g.odd} среди ${g.base} (у каждого телефона в своём месте)` : '';
-  function updateTotal() {
-    const sum = [...document.querySelectorAll('#cfgGimmicks input')].reduce((s, i) => s + (+i.value || 0), 0);
-    $('cfgTotal').textContent = sum > 100 ? `итого ${sum}% — больше 100%, прикол будет всегда (доли пропорционально)` : `итого прикол примерно в ${sum}% открытий`;
-  }
+  $('gTag').onclick = () => $('gSecret').classList.toggle('hidden');
   $('qrImg').onclick = () => $('qrFull').classList.remove('hidden');
   $('qrFull').onclick = () => $('qrFull').classList.add('hidden');
+
+  const ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
+  const gimmickLabel = (g, names) => names[g.type] + (g.type === 'swipe' ? ' ' + ARROW[g.dirs[0]] : '');
+  // ответ показываем только по нажатию на ярлык (экран может быть на проекторе)
+  const gimmickSecret = (g) => g.type === 'swipe2' ? 'Направления: ' + g.dirs.map((d) => ARROW[d]).join(' потом ')
+    : g.type === 'sad' ? `Ответ: ${g.emojis[g.answer]}`
+    : g.n ? `Лишний ${g.odd} среди ${g.base} (у каждого в своём месте)` : '';
 
   document.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); send('arm'); }
     else if (e.key === 'Enter') { e.preventDefault(); send('correct'); }
     else if (e.key === 'Backspace') { e.preventDefault(); send('wrong'); }
-    else if (e.key === 'Escape') { $('qrFull').classList.add('hidden'); send('reset'); }
+    else if (e.key === 'Escape') { $('qrFull').classList.add('hidden'); closeEmoji(); send('reset'); }
     else if (e.key === 'q' || e.key === 'й') $('qrFull').classList.toggle('hidden');
     else if (e.key === 'o' || e.key === 'щ') send('oneHolder');
   });
+
+  // ---------- значок команды (ведущий тоже может поменять) ----------
+  function openEmoji(teamId) { emojiFor = teamId; $('emojiSheet').classList.remove('hidden'); renderEmoji(); }
+  function closeEmoji() { emojiFor = null; $('emojiSheet').classList.add('hidden'); }
+  function renderEmoji() {
+    if (!emojiFor || !state) return;
+    const me = state.teams.find((t) => t.id === emojiFor);
+    if (!me) return closeEmoji();
+    $('emojiTitle').textContent = 'Значок: ' + me.name;
+    const taken = new Set(state.teams.filter((t) => t.id !== emojiFor).map((t) => t.emoji));
+    const html = state.emojiChoices.map((e) =>
+      `<button data-e="${e}" class="${e === me.emoji ? 'mine' : taken.has(e) ? 'taken' : ''}" ${taken.has(e) ? 'disabled' : ''}>${e}</button>`).join('');
+    if ($('emojiGrid').dataset.h !== html) { $('emojiGrid').dataset.h = html; $('emojiGrid').innerHTML = html; }
+  }
+  $('emojiClose').onclick = closeEmoji;
+  $('emojiSheet').addEventListener('click', (e) => { if (e.target.id === 'emojiSheet') closeEmoji(); });
+  $('emojiGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-e]');
+    if (b && !b.disabled && emojiFor) send('teamEmoji', { teamId: emojiFor, emoji: b.dataset.e });
+  });
+
+  // редактор команд в настройках (перерисовываем, только когда меняется состав)
+  function renderTeamEdit() {
+    const sig = state.teams.map((t) => t.id + t.emoji).join('|');
+    const box = $('teamEdit');
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = state.teams.map((t) => `<div class="tedit">
+          <button class="emb" data-emoji="${t.id}" style="border-left:4px solid ${t.color}">${t.emoji || '⭐'}</button>
+          <input data-name="${t.id}" value="${esc(t.name)}" maxlength="40">
+          <button class="del" data-del="${t.id}" title="Удалить команду">✕</button>
+        </div>`).join('');
+      box.querySelectorAll('[data-emoji]').forEach((b) => (b.onclick = () => openEmoji(b.dataset.emoji)));
+      box.querySelectorAll('[data-name]').forEach((i) => (i.onchange = () => send('renameTeam', { teamId: i.dataset.name, name: i.value })));
+      box.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+        const t = state.teams.find((x) => x.id === b.dataset.del);
+        if (t && confirm(`Удалить «${t.name}»? Её очки пропадут.`)) send('removeTeam', { teamId: t.id });
+      }));
+    }
+    // обновляем имена, если их поменяли не здесь (и поле сейчас не редактируется)
+    box.querySelectorAll('[data-name]').forEach((i) => {
+      const t = state.teams.find((x) => x.id === i.dataset.name);
+      if (t && document.activeElement !== i && i.value !== t.name) i.value = t.name;
+    });
+    box.querySelectorAll('[data-del]').forEach((b) => (b.disabled = state.teams.length <= 1));
+    $('addTeam').disabled = state.teams.length >= state.maxTeams;
+  }
 
   // ---------- отрисовка ----------
   function render() {
@@ -220,78 +322,79 @@
     const t = conn.serverNow();
     const phaseNames = { idle: 'Кнопки закрыты', armed: 'Кнопки открыты', judging: 'Определяем первого…', answering: 'Ответ' };
     $('phaseTxt').textContent = phaseNames[state.phase];
-    $('qTxt').textContent = `вопрос #${state.question} · цена ${state.cost}`;
+    $('qTxt').textContent = `вопрос #${state.question} · ${state.cost}`;
 
     const big = $('big');
     big.className = '';
     big.style.background = '';
+    let bigHtml;
     if (state.phase === 'answering' && state.winner) {
       const w = team(state.winner);
       const p = state.presses[0];
       big.style.background = w.color;
       big.style.color = '#fff';
-      big.innerHTML = esc(w.name) + `<small>реакция ${p ? p.reaction : '?'} мс</small>`;
+      bigHtml = `<span class="em">${w.emoji || ''}</span>${esc(w.name)}<small>реакция ${p ? p.reaction : '?'} мс</small>`;
     } else if (state.phase === 'judging') {
       big.className = 'judging'; big.style.color = '';
-      big.innerHTML = 'Есть нажатие…';
+      bigHtml = 'Есть нажатие…';
     } else if (state.phase === 'armed') {
       big.className = 'armed'; big.style.color = '';
-      big.innerHTML = t >= state.armAt ? 'ЖМИТЕ!' : 'Внимание…';
+      bigHtml = t >= state.armAt ? 'ЖМИТЕ!' : 'Внимание…';
     } else {
       big.style.color = '#555';
-      big.innerHTML = 'Ждём вопрос';
+      bigHtml = 'Ждём вопрос';
     }
+    if (big.dataset.h !== bigHtml) { big.dataset.h = bigHtml; big.innerHTML = bigHtml; }
 
     const order = state.presses.map((p, i) =>
-      `<div class="chip ${p.late ? 'late' : ''}" style="border-color:${team(p.teamId).color}">${i + 1}. ${esc(team(p.teamId).name)}<span>${i === 0 ? p.reaction + ' мс' : '+' + p.diff + ' мс'}</span></div>`
+      `<div class="chip ${p.late ? 'late' : ''}" style="border-color:${team(p.teamId).color}">${i + 1}. ${label(team(p.teamId))}<span>${i === 0 ? p.reaction + ' мс' : '+' + p.diff + ' мс'}</span></div>`
     ).join('');
-    if ($('order').innerHTML !== order) $('order').innerHTML = order;
+    if ($('order').dataset.h !== order) { $('order').dataset.h = order; $('order').innerHTML = order; }
 
     const teamsHtml = state.teams.map((tm) => {
       const pen = state.penalties[tm.id];
       const penTxt = pen && pen > t ? ` · <span class="pen">фальстарт ${Math.ceil((pen - t) / 1000)}с</span>` : '';
-      const exTxt = (state.excluded.includes(tm.id) ? ' · уже отвечали' : '') + (state.oneMode && state.holders[tm.id] ? ' · 🎯 кнопка у одного' : '');
+      const exTxt = (state.excluded.includes(tm.id) ? ' · уже отвечали' : '') + (state.oneMode && state.holders[tm.id] ? ' · 🎯' : '');
       const on = state.online[tm.id] || 0;
       return `<div class="team ${state.excluded.includes(tm.id) ? 'excluded' : ''}">
         <div class="sw" style="background:${tm.color}"></div>
-        <div><div class="nm">${esc(tm.name)}</div><div class="meta">${on ? '📱 ' + on : '<span class="pen">нет подключений</span>'}${penTxt}${exTxt}</div></div>
+        <div><div class="nm">${label(tm)}</div><div class="meta">${on ? '📱 ' + on : '<span class="pen">нет подключений</span>'}${penTxt}${exTxt}</div></div>
         <div class="sc">${tm.score}</div>
         <div class="adj">${[-state.cost, -10, 10, state.cost].map((d) => `<button data-t="${tm.id}" data-d="${d}">${d > 0 ? '+' : ''}${d}</button>`).join('')}</div>
       </div>`;
     }).join('');
-    if ($('teams').innerHTML.replace(/\s+/g, '') !== teamsHtml.replace(/\s+/g, '')) {
+    if ($('teams').dataset.h !== teamsHtml) {
+      $('teams').dataset.h = teamsHtml;
       $('teams').innerHTML = teamsHtml;
       $('teams').querySelectorAll('button').forEach((b) => (b.onclick = () => send('score', { teamId: b.dataset.t, delta: +b.dataset.d })));
     }
 
     $('playUrl').textContent = location.origin + '/';
     $('btnCorrect').disabled = $('btnWrong').disabled = state.phase !== 'answering';
-    $('btnCorrect').style.opacity = $('btnWrong').style.opacity = state.phase === 'answering' ? 1 : 0.4;
 
-    // приколы
+    // приколы (только по выбору ведущего)
     const names = state.gimmickNames;
-    const gTag = $('gTag');
-    gTag.classList.toggle('hidden', !state.gimmick);
-    if (state.gimmick) { gTag.textContent = '🎲 ' + gimmickLabel(state.gimmick, names); gTag.title = gimmickSecret(state.gimmick); }
+    $('gBox').classList.toggle('hidden', !state.gimmick);
+    if (state.gimmick) {
+      $('gTag').textContent = '🎲 ' + gimmickLabel(state.gimmick, names) + (gimmickSecret(state.gimmick) ? ' 👁' : '');
+      $('gSecret').textContent = gimmickSecret(state.gimmick);
+    }
     $('btnOne').classList.toggle('on', state.oneMode);
     $('btnOne').firstChild.textContent = state.oneMode ? '🎯 У одного: перевыбрать' : '🎯 Кнопка у одного';
     $('btnOneOff').classList.toggle('hidden', !state.oneMode);
-    const opts = [['auto', 'по вероятностям'], ['none', 'без прикола'], ['any', '🎲 любой прикол (точно будет)'], ['anyCaptcha', '🧩 любая капча'],
+    const opts = [['none', 'Без прикола'], ['any', '🎲 Случайный прикол'], ['anyCaptcha', '🧩 Случайная капча'],
       ...Object.entries(names).map(([k, n]) => [k, '→ ' + n])];
     const optHtml = opts.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('');
     if ($('nextG').dataset.h !== optHtml) { $('nextG').innerHTML = optHtml; $('nextG').dataset.h = optHtml; }
     if (document.activeElement !== $('nextG')) $('nextG').value = state.nextGimmick;
-    $('nextHint').textContent = state.nextGimmick !== 'auto'
-      ? (state.phase === 'idle' ? '← включится при «Открыть кнопки»' : '← включится при следующем открытии (сейчас раунд уже идёт)') : '';
+    $('nextHint').textContent = state.nextGimmick !== 'none'
+      ? (state.phase === 'idle' ? '👆 включится при «Открыть кнопки»' : '👆 включится при следующем открытии (сейчас раунд уже идёт)') : '';
 
+    renderTeamEdit();
+    renderEmoji();
     if (!cfgFilled) {
-      $('cfgTeams').value = state.teams.map((x) => x.name).join('\n');
       $('cfgCost').value = state.cost;
       $('cfgPen').value = String(state.penaltyMs);
-      $('cfgGimmicks').innerHTML = Object.entries(names).map(([k, n]) =>
-        `<div class="ch"><span>${esc(n)}</span><input type="number" min="0" max="100" step="1" data-g="${k}" value="${Math.round((state.gimmickChances[k] || 0) * 1000) / 10}"><span>%</span></div>`).join('');
-      $('cfgGimmicks').querySelectorAll('input').forEach((i) => (i.oninput = updateTotal));
-      updateTotal();
       cfgFilled = true;
     }
   }

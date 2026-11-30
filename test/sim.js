@@ -162,11 +162,11 @@ async function waitFor(c, pred, timeout = 4000) {
   s = await waitFor(host, (s) => s.phase === 'armed' && s.gimmick);
   await waitFor(B, (st) => st.phase === 'armed' && st.gimmick);
   check('выпал двойной свайп с двумя направлениями', () => assert.ok(s.gimmick.type === 'swipe2' && s.gimmick.dirs.length === 2));
-  check('после использования снова «по вероятностям»', () => assert.strictEqual(s.nextGimmick, 'auto'));
+  check('после использования снова «без прикола»', () => assert.strictEqual(s.nextGimmick, 'none'));
   check('у телефона тот же прикол', () => assert.deepStrictEqual(B.state.gimmick, s.gimmick));
 
   // --- 7. капчи и вероятности
-  console.log('Сценарий 7: капчи и вероятности приколов');
+  console.log('Сценарий 7: капчи; приколы только по выбору ведущего');
   // новый вопрос + (опционально) прикол + открыть кнопки; ждём именно свежее состояние
   async function freshArm(next) {
     const q = host.state.question;
@@ -174,10 +174,6 @@ async function waitFor(c, pred, timeout = 4000) {
     if (next) host.send({ type: 'nextGimmick', value: next });
     host.send({ type: 'arm' });
     return waitFor(host, (s) => s.question > q && s.phase === 'armed');
-  }
-  async function setChances(ch) {
-    host.send({ type: 'config', gimmickChances: ch });
-    await waitFor(host, (s) => Object.keys(ch).every((k) => s.gimmickChances[k] === ch[k]));
   }
   s = await freshArm('sad');
   check('«самый грустный»: 6 смайлов, правильный — самый грустный из них', () => {
@@ -196,17 +192,48 @@ async function waitFor(c, pred, timeout = 4000) {
       assert.ok([['🙂', '🙃'], ['🐱', '🐶']].some((p) => p.includes(g.base) && p.includes(g.odd) && g.base !== g.odd));
     });
   }
-  await setChances({ bounce: 0, swipe: 0, swipe2: 0, sad: 0, odd5: 0, odd10: 0 });
   let any = 0;
-  for (let i = 0; i < 10; i++) { s = await freshArm(); if (s.gimmick) any++; }
-  check('при нулевых вероятностях приколов нет', () => assert.strictEqual(any, 0));
+  for (let i = 0; i < 15; i++) { s = await freshArm(); if (s.gimmick) any++; }
+  check('без выбора ведущего приколов не бывает (15 открытий)', () => assert.strictEqual(any, 0));
   s = await freshArm('any');
-  check('«любой прикол» срабатывает даже при нулевых вероятностях', () => assert.ok(s.gimmick));
-  await setChances({ bounce: 0, swipe: 1, swipe2: 0, sad: 0, odd5: 0, odd10: 0 });
-  s = await freshArm();
-  check('свайп со 100% выпадает всегда', () => assert.strictEqual(s.gimmick && s.gimmick.type, 'swipe'));
+  check('«случайный прикол» срабатывает', () => assert.ok(s.gimmick));
   s = await freshArm('anyCaptcha');
   check('«любая капча» даёт капчу', () => assert.ok(['sad', 'odd5', 'odd10'].includes(s.gimmick.type)));
+
+  // --- 8. команды и значки
+  console.log('Сценарий 8: 4 команды, значки, добавление и удаление команд');
+  host.send({ type: 'reset' });
+  s = await waitFor(host, (s) => s.phase === 'idle');
+  check('по умолчанию 4 команды со значками', () => assert.ok(s.teams.length === 4 && s.teams.every((t) => t.emoji)));
+  const D = makeClient(port, { teamId: 't4', delay: 5 });
+  await D.ready;
+  await sleep(200);
+  D.send({ type: 'setEmoji', emoji: '🦖' });
+  s = await waitFor(host, (s) => s.teams.find((t) => t.id === 't4').emoji === '🦖');
+  check('игрок меняет значок своей команды', () => assert.ok(s));
+  const before = JSON.stringify(s.teams.map((t) => t.emoji));
+  D.send({ type: 'setEmoji', emoji: s.teams[0].emoji }); // занят командой 1
+  D.send({ type: 'setEmoji', emoji: '<b>x</b>' });       // не из списка
+  await waitFor(D, (st) => D.events.some((e) => e.name === 'emojiTaken'));
+  await sleep(200);
+  check('чужой и левый значок не ставятся', () => assert.strictEqual(JSON.stringify(host.state.teams.map((t) => t.emoji)), before));
+  host.send({ type: 'teamEmoji', teamId: 't1', emoji: '👑' });
+  s = await waitFor(host, (s) => s.teams[0].emoji === '👑');
+  check('ведущий меняет значок любой команды', () => assert.ok(s));
+  host.send({ type: 'addTeam' });
+  s = await waitFor(host, (s) => s.teams.length === 5);
+  const t5 = s.teams[4];
+  check('добавлена 5-я команда с уникальными цветом и значком', () => {
+    assert.strictEqual(new Set(s.teams.map((t) => t.emoji)).size, 5);
+    assert.strictEqual(new Set(s.teams.map((t) => t.color)).size, 5);
+  });
+  host.send({ type: 'renameTeam', teamId: t5.id, name: '  Котики  ' });
+  s = await waitFor(host, (s) => s.teams[4].name === 'Котики');
+  check('переименование', () => assert.ok(s));
+  host.send({ type: 'removeTeam', teamId: 't4' });
+  s = await waitFor(host, (s) => s.teams.length === 4 && !s.teams.some((t) => t.id === 't4'));
+  check('удаление команды: игроки этой команды отвязаны', () => assert.ok(!s.online.t4));
+  D.close();
 
   [host, A, B, C].forEach((c) => c.close());
   app.close();

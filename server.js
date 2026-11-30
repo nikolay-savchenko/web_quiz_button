@@ -24,6 +24,14 @@ const BUILD = crypto.createHash('sha1')
   .digest('hex').slice(0, 10);
 
 const PALETTE = ['#e74c3c', '#3498db', '#2ecc71', '#f39c12', '#9b59b6', '#1abc9c', '#e84393', '#7f8c8d'];
+const MAX_TEAMS = 8;
+// эмодзи, из которых команда выбирает себе значок (только из списка — чтобы не прислали что попало)
+const EMOJI_CHOICES = [
+  '🦊', '🐙', '🦄', '🐸', '🐼', '🐯', '🦁', '🐨', '🐵', '🐧', '🦉', '🐺', '🐗', '🦖', '🐳', '🦈',
+  '🐝', '🦋', '🐞', '🦀', '🐌', '🦔', '🦩', '🦜', '🔥', '⚡', '🌈', '🍕', '🌶️', '🥑', '🍩', '🍉',
+  '🚀', '🛸', '👾', '🤖', '👻', '💀', '🎃', '👑', '💎', '🎸', '🎯', '🏆', '🧠', '😎', '🤡', '🥷',
+];
+const DEFAULT_EMOJI = ['🦊', '🐙', '🦄', '🐸', '🐼', '🐯', '🦉', '🚀'];
 
 // Приколы раунда. Выпадают всем командам одинаково (параметры генерирует сервер).
 const GIMMICKS = {
@@ -34,8 +42,6 @@ const GIMMICKS = {
   odd5: 'Капча: найди лишний 5×5',
   odd10: 'Капча: найди лишний 10×10',
 };
-// вероятность каждого прикола на одно открытие кнопок (по умолчанию)
-const DEFAULT_CHANCES = { bounce: 0.04, swipe: 0.04, swipe2: 0.03, sad: 0.03, odd5: 0.02, odd10: 0.02 };
 const DIRS = ['up', 'down', 'left', 'right'];
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -91,18 +97,17 @@ function createApp(opts = {}) {
 
   // ---------- постоянное состояние (команды, счёт, настройки) ----------
   let saved = {
-    teams: ['Команда 1', 'Команда 2', 'Команда 3'].map((name, i) => ({ id: 't' + (i + 1), name, color: PALETTE[i], score: 0 })),
+    teams: [1, 2, 3, 4].map((n, i) => ({ id: 't' + n, name: 'Команда ' + n, color: PALETTE[i], emoji: DEFAULT_EMOJI[i], score: 0 })),
     cost: 100,
     penaltyMs: 2000,
-    gimmickChances: { ...DEFAULT_CHANCES }, // вероятность каждого прикола на открытие кнопок
   };
   try {
     if (opts.dataFile !== null && fs.existsSync(cfg.dataFile)) {
       saved = { ...saved, ...JSON.parse(fs.readFileSync(cfg.dataFile, 'utf8')) };
     }
   } catch (e) { log('не смог прочитать', cfg.dataFile, e.message); }
-  saved.gimmickChances = { ...DEFAULT_CHANCES, ...(saved.gimmickChances || {}) };
-  delete saved.gimmickChance; delete saved.gimmicks; // старый формат настроек
+  delete saved.gimmickChances; delete saved.gimmickChance; delete saved.gimmicks; // вероятности приколов больше нет
+  saved.teams.forEach((t) => { if (!t.emoji) t.emoji = freeEmoji(t.id); }); // старый формат: команды без эмодзи
 
   let saveTimer = null;
   function persist() {
@@ -126,13 +131,31 @@ function createApp(opts = {}) {
     judgeTimer: null,
     question: 1,
     gimmick: null,       // прикол текущего открытия кнопок
-    nextGimmick: 'auto', // что выпадет при следующем открытии: auto | none | <тип>
+    nextGimmick: 'none', // прикол на следующее открытие (только по выбору ведущего): none | any | anyCaptcha | <тип>
     oneMode: false,      // «кнопка у одного» на этом вопросе
     holders: {},         // teamId -> id подключения, у которого кнопка
   };
   const penalties = new Map(); // teamId -> до какого серверного времени заблокирована
 
   const teamById = (id) => saved.teams.find((t) => t.id === id);
+  // эмодзи и цвет, которые ещё не заняты другими командами
+  function freeEmoji(exceptId) {
+    const used = new Set(saved.teams.filter((t) => t.id !== exceptId).map((t) => t.emoji));
+    return [...DEFAULT_EMOJI, ...EMOJI_CHOICES].find((e) => !used.has(e)) || '⭐';
+  }
+  function freeColor() {
+    const used = new Set(saved.teams.map((t) => t.color));
+    return PALETTE.find((c) => !used.has(c)) || PALETTE[saved.teams.length % PALETTE.length];
+  }
+  function setTeamEmoji(teamId, emoji) {
+    const t = teamById(teamId);
+    if (!t || !EMOJI_CHOICES.includes(emoji)) return false;
+    if (saved.teams.some((o) => o.id !== teamId && o.emoji === emoji)) return false; // уже занят другой командой
+    t.emoji = emoji;
+    persist();
+    broadcast();
+    return true;
+  }
 
   // ---------- сеть ----------
   const clients = new Set(); // ws с полями .role, .teamId
@@ -166,8 +189,9 @@ function createApp(opts = {}) {
       hostsOnline: [...clients].filter((c) => c.role === 'host').length,
       gimmick: round.gimmick,
       nextGimmick: round.nextGimmick,
-      gimmickChances: saved.gimmickChances,
       gimmickNames: GIMMICKS,
+      emojiChoices: EMOJI_CHOICES,
+      maxTeams: MAX_TEAMS,
       oneMode: round.oneMode,
       holders: round.holders,
     };
@@ -197,21 +221,11 @@ function createApp(opts = {}) {
   }
 
   function rollGimmick() {
+    // приколы включаются только ведущим и срабатывают на одно открытие кнопок
     let type = round.nextGimmick;
-    round.nextGimmick = 'auto';
-    const entries = Object.keys(GIMMICKS).map((k) => [k, Math.max(0, +saved.gimmickChances[k] || 0)]);
-    const total = entries.reduce((s, [, p]) => s + p, 0);
-    if (type === 'auto') {
-      // каждый прикол выпадает со своей вероятностью; если сумма > 100% — нормируем
-      let r = Math.random() * Math.max(1, total);
-      type = 'none';
-      for (const [k, p] of entries) { if (r < p) { type = k; break; } r -= p; }
-    } else if (type === 'any') {
-      // принудительно какой-нибудь прикол: по весам, а если все веса 0 — любой
-      const pool = total > 0 ? entries : entries.map(([k]) => [k, 1]);
-      let r = Math.random() * pool.reduce((s, [, p]) => s + p, 0);
-      for (const [k, p] of pool) { if (r < p) { type = k; break; } r -= p; }
-    } else if (type === 'anyCaptcha') {
+    round.nextGimmick = 'none';
+    if (type === 'any') type = pick(Object.keys(GIMMICKS));
+    else if (type === 'anyCaptcha') {
       type = pick(['sad', 'odd5', 'odd10']);
     }
     return makeGimmick(type);
@@ -346,8 +360,31 @@ function createApp(opts = {}) {
         break;
       case 'oneOff': round.oneMode = false; round.holders = {}; broadcast(); break;
       case 'nextGimmick':
-        if (['auto', 'none', 'any', 'anyCaptcha'].includes(m.value) || GIMMICKS[m.value]) { round.nextGimmick = m.value; broadcast(); }
+        if (['none', 'any', 'anyCaptcha'].includes(m.value) || GIMMICKS[m.value]) { round.nextGimmick = m.value; broadcast(); }
         break;
+      case 'addTeam': {
+        if (saved.teams.length >= MAX_TEAMS) break;
+        const ids = new Set(saved.teams.map((t) => t.id));
+        let n = 1; while (ids.has('t' + n)) n++;
+        saved.teams.push({ id: 't' + n, name: 'Команда ' + (saved.teams.length + 1), color: freeColor(), emoji: freeEmoji(), score: 0 });
+        persist(); broadcast();
+        break;
+      }
+      case 'removeTeam': {
+        if (saved.teams.length <= 1 || !teamById(m.teamId)) break;
+        saved.teams = saved.teams.filter((t) => t.id !== m.teamId);
+        for (const c of clients) if (c.teamId === m.teamId) c.teamId = null; // игроки этой команды вернутся к выбору
+        round.excluded.delete(m.teamId); penalties.delete(m.teamId); delete round.holders[m.teamId];
+        persist(); broadcast();
+        break;
+      }
+      case 'renameTeam': {
+        const t = teamById(m.teamId);
+        const name = String(m.name || '').trim().slice(0, 40);
+        if (t && name) { t.name = name; persist(); broadcast(); }
+        break;
+      }
+      case 'teamEmoji': setTeamEmoji(m.teamId, m.emoji); break;
       case 'resetScores': saved.teams.forEach((t) => (t.score = 0)); persist(); broadcast(); break;
       case 'config': {
         if (Array.isArray(m.teams)) {
@@ -355,18 +392,12 @@ function createApp(opts = {}) {
           if (names.length) {
             saved.teams = names.map((name, i) => {
               const old = saved.teams[i];
-              return { id: old?.id || 't' + crypto.randomBytes(3).toString('hex'), name, color: PALETTE[i % PALETTE.length], score: old?.score || 0 };
+              return { id: old?.id || 't' + crypto.randomBytes(3).toString('hex'), name, color: old?.color || PALETTE[i % PALETTE.length], emoji: old?.emoji || DEFAULT_EMOJI[i % DEFAULT_EMOJI.length], score: old?.score || 0 };
             });
           }
         }
         if (Number.isFinite(+m.cost)) saved.cost = Math.max(0, Math.round(+m.cost));
         if (Number.isFinite(+m.penaltyMs)) saved.penaltyMs = Math.max(0, Math.min(10000, Math.round(+m.penaltyMs)));
-        if (m.gimmickChances && typeof m.gimmickChances === 'object') {
-          for (const k of Object.keys(GIMMICKS)) {
-            const p = +m.gimmickChances[k];
-            if (Number.isFinite(p)) saved.gimmickChances[k] = Math.max(0, Math.min(1, p));
-          }
-        }
         persist();
         resetRound(true);
         break;
@@ -434,6 +465,10 @@ function createApp(opts = {}) {
         if (m.type === 'join') { ws.teamId = teamById(m.teamId) ? m.teamId : null; fixHolders(); return broadcast(); }
         if (m.type === 'press') return onPress(ws, m);
         if (m.type === 'early') return onEarly(ws, m);
+        if (m.type === 'setEmoji') {
+          if (!setTeamEmoji(ws.teamId, m.emoji)) sendTo(ws, { type: 'event', name: 'emojiTaken', emoji: m.emoji });
+          return;
+        }
       }
       if (ws.role === 'host') return onHost(ws, m);
     });

@@ -30,7 +30,10 @@ function makeClient(port, { role = 'player', teamId, key, delay = 10, jitter = 0
       const best = samples.reduce((a, b) => (b.r < a.r ? b : a));
       offset = best.off; rtt = best.r;
     } else if (m.type === 'you') c.id = m.id;
-    else if (m.type === 'state') c.state = m;
+    else if (m.type === 'state') {
+      // из-за джиттера сообщения в симуляции могут прийти не по порядку — старое состояние не принимаем
+      if (!c.state || m.seq > c.state.seq) c.state = m;
+    }
     else if (m.type === 'event') c.events.push(m);
   }, d()));
   c.ready = new Promise((res) => ws.on('open', () => {
@@ -40,7 +43,15 @@ function makeClient(port, { role = 'player', teamId, key, delay = 10, jitter = 0
   }));
   // нажать через reactionMs после того, как кнопка «загорелась» у этого телефона
   c.pressAfterUnlock = async (reactionMs) => {
-    while (!(c.state && c.state.phase === 'armed')) await sleep(1);
+    const t0 = Date.now();
+    // жать можно, пока кнопки открыты или сервер ещё собирает нажатия (как на настоящем телефоне);
+    // armAt должен быть новым — не нажимаем дважды в одном открытии
+    const ok = () => c.state && (c.state.phase === 'armed' || c.state.phase === 'judging') && c.state.armAt !== c.lastArmAt;
+    while (!ok()) {
+      if (Date.now() - t0 > 5000) throw new Error(`телефон ${teamId} не дождался открытия кнопок, phase=${c.state && c.state.phase}`);
+      await sleep(1);
+    }
+    c.lastArmAt = c.state.armAt;
     const wait = c.state.armAt - c.serverNow();
     await sleep(Math.max(0, wait) + reactionMs);
     c.send({ type: 'press', est: c.serverNow(), rtt });
@@ -60,7 +71,7 @@ async function waitFor(c, pred, timeout = 4000) {
 }
 
 (async () => {
-  const app = createApp({ port: 0, hostKey: 'test', dataFile: null, quiet: true, armDelayMs: 400, judgeWindowMs: 500 });
+  const app = createApp({ port: 0, hostKey: 'test', dataFile: null, quiet: true, armDelayMs: 600, judgeWindowMs: 500 });
   const port = await app.listen();
 
   const host = makeClient(port, { role: 'host', key: 'test', delay: 1 });
@@ -125,6 +136,7 @@ async function waitFor(c, pred, timeout = 4000) {
     await Promise.all([A.pressAfterUnlock(100), B.pressAfterUnlock(125)]);
     s = await waitFor(host, (s) => s.phase === 'answering');
     if (s.winner === 't1') wins++;
+    if (process.env.DEBUG) console.log('    раунд', i + 1, s.presses.map((p) => `${p.teamId}:${p.reaction}`).join(' '));
   }
   // при джиттере до 80 мс погрешность синхронизации ~10–20 мс, так что при разнице 25 мс редкий промах допустим
   check(`A побеждает почти всегда (${wins}/15)`, () => assert.ok(wins >= 14));
@@ -234,6 +246,28 @@ async function waitFor(c, pred, timeout = 4000) {
   s = await waitFor(host, (s) => s.teams.length === 4 && !s.teams.some((t) => t.id === 't4'));
   check('удаление команды: игроки этой команды отвязаны', () => assert.ok(!s.online.t4));
   D.close();
+
+  // --- 9. цена вопроса
+  console.log('Сценарий 9: цена вопроса меняется без сброса раунда');
+  host.send({ type: 'reset' });
+  await waitFor(host, (s) => s.phase === 'idle');
+  host.send({ type: 'arm' });
+  await waitFor(host, (s) => s.phase === 'armed');
+  const scoreB = host.state.teams.find((t) => t.id === 't2').score;
+  host.send({ type: 'setCost', cost: 400 });
+  s = await waitFor(host, (s) => s.cost === 400);
+  check('смена цены не сбрасывает открытые кнопки', () => assert.strictEqual(s.phase, 'armed'));
+  await B.pressAfterUnlock(50);
+  await waitFor(host, (s) => s.phase === 'answering');
+  host.send({ type: 'correct' });
+  s = await waitFor(host, (s) => s.phase === 'idle');
+  check('«верно» начисляет новую цену (+400)', () => assert.strictEqual(s.teams.find((t) => t.id === 't2').score, scoreB + 400));
+  host.send({ type: 'setCost', cost: 750 });
+  s = await waitFor(host, (s) => s.cost === 750);
+  check('своя сумма (750)', () => assert.ok(s));
+  host.send({ type: 'setCost', cost: -5 });
+  await sleep(200);
+  check('отрицательная цена игнорируется', () => assert.strictEqual(host.state.cost, 750));
 
   [host, A, B, C].forEach((c) => c.close());
   app.close();

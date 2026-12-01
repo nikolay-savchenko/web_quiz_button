@@ -160,6 +160,7 @@ function createApp(opts = {}) {
   // ---------- сеть ----------
   const clients = new Set(); // ws с полями .role, .teamId
 
+  let stateSeq = 0; // номер версии состояния (по нему клиент может отбросить устаревшее)
   function snapshot() {
     const online = {};
     for (const ws of clients) if (ws.role === 'player' && ws.teamId) online[ws.teamId] = (online[ws.teamId] || 0) + 1;
@@ -169,6 +170,7 @@ function createApp(opts = {}) {
     for (const [id, until] of penalties) if (until > t) pen[id] = until;
     return {
       type: 'state',
+      seq: ++stateSeq,
       phase: round.phase,
       armAt: round.armAt,
       question: round.question,
@@ -385,6 +387,11 @@ function createApp(opts = {}) {
         break;
       }
       case 'teamEmoji': setTeamEmoji(m.teamId, m.emoji); break;
+      case 'setCost': { // цена текущего и следующих вопросов; раунд не сбрасывается
+        const c = Math.round(+m.cost);
+        if (Number.isFinite(c) && c >= 0 && c <= 1000000) { saved.cost = c; persist(); broadcast(); }
+        break;
+      }
       case 'resetScores': saved.teams.forEach((t) => (t.score = 0)); persist(); broadcast(); break;
       case 'config': {
         if (Array.isArray(m.teams)) {

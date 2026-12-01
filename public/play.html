@@ -33,6 +33,13 @@
   #bar .name { font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #bar .score { font-variant-numeric: tabular-nums; font-weight: 700; }
   #bar a { color: #888; text-decoration: none; font-size: 13px; }
+  #scores { display: flex; gap: 6px; padding: 8px 14px 0; overflow-x: auto; scrollbar-width: none; }
+  #scores::-webkit-scrollbar { display: none; }
+  #scores .sc { flex: none; display: flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: #222;
+                font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; border: 2px solid transparent; }
+  #scores .sc.me { border-color: currentColor; }
+  #scores .sc .pl { font-size: 12px; opacity: .6; font-weight: 500; }
+  #cost { text-align: center; font-size: 13px; color: #888; padding-top: 6px; }
   #net { width: 10px; height: 10px; border-radius: 50%; background: #c0392b; flex: none; }
   #net.ok { background: #2ecc71; } #net.slow { background: #f1c40f; }
   #ping { color: #666; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -105,6 +112,8 @@
       <span id="ping"></span>
       <a href="#" id="change">сменить</a>
     </div>
+    <div id="scores"></div>
+    <div id="cost"></div>
     <div id="buzz"><div id="buzzText">…</div><div id="ball" class="hidden">ЖМИ</div><div id="cap" class="hidden"></div><div id="swipeBar"></div></div>
   </div>
 
@@ -280,6 +289,17 @@
   buzz.addEventListener('pointercancel', endTrack);
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // ---------- счёт всех команд ----------
+  function renderScores() {
+    const sorted = [...state.teams].sort((a, b) => b.score - a.score);
+    const place = (t) => sorted.findIndex((x) => x.score === t.score) + 1; // одинаковый счёт — одинаковое место
+    const html = sorted.map((t) => `<div class="sc ${t.id === myTeam ? 'me' : ''}" style="color:${t.id === myTeam ? t.color : '#eee'}">`
+      + `<span class="pl">${place(t)}</span>${t.emoji || ''} ${t.score}</div>`).join('');
+    if ($('scores').dataset.h !== html) { $('scores').dataset.h = html; $('scores').innerHTML = html; }
+    const cost = `вопрос за ${state.cost}`;
+    if ($('cost').textContent !== cost) $('cost').textContent = cost;
+  }
+
   // ---------- значок команды ----------
   function openEmoji() { if (!state || !myTeam) return; $('emojiSheet').classList.remove('hidden'); renderEmoji(); }
   function closeEmoji() { $('emojiSheet').classList.add('hidden'); }
@@ -387,6 +407,7 @@
     if ($('teamEmoji').textContent !== (me.emoji || '⭐')) $('teamEmoji').textContent = me.emoji || '⭐';
     $('teamName').style.color = me.color;
     $('teamScore').textContent = me.score;
+    renderScores();
 
     const v = view();
     let html;
